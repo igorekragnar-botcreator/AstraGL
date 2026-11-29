@@ -33,7 +33,7 @@
  *
  * With softpipe we could render directly into the user's buffer by using a
  * display target resource.  However, softpipe doesn't support "upside-down"
- * rendering which would be needed for the OSMESA_Y_UP=TRUE case.
+ * rendering which would be needed for the OSMESA_Y_UP=true case.
  *
  * With llvmpipe we could only render directly into the user's buffer when its
  * width and height is a multiple of the tile size (64 pixels).
@@ -108,7 +108,7 @@ struct osmesa_context
 {
    struct st_context *st;
 
-   boolean ever_used;     /*< Has this context ever been current? */
+   bool ever_used;     /*< Has this context ever been current? */
 
    struct osmesa_buffer *current_buffer;
 
@@ -124,8 +124,8 @@ struct osmesa_context
    GLenum format;         /*< User-specified context format */
    GLenum type;           /*< Buffer's data type */
    GLint user_row_length; /*< user-specified number of pixels per row */
-   GLboolean y_up;        /*< TRUE  -> Y increases upward */
-                          /*< FALSE -> Y increases downward */
+   GLboolean y_up;        /*< true  -> Y increases upward */
+                          /*< false -> Y increases downward */
 
    /** Which postprocessing filters are enabled. */
    unsigned pp_enabled[PP_FILTERS];
@@ -359,7 +359,7 @@ osmesa_st_framebuffer_flush_front(struct st_context *st,
    static struct pipe_fence_handle *fence = NULL;
    st_context_flush(st, ST_FLUSH_FRONT | ST_FLUSH_END_OF_FRAME, &new_fence, NULL, NULL);
    if(fence) {
-      screen->fence_finish(screen, NULL, fence, PIPE_TIMEOUT_INFINITE);
+      screen->fence_finish(screen, NULL, fence, UINT64_MAX);
       screen->fence_reference(screen, &fence, NULL);
    }
    fence = new_fence;
@@ -686,9 +686,9 @@ OSMesaCreateContextAttribs(const int *attribList, OSMesaContext sharelist)
    attribs.major = version_major;
    attribs.minor = version_minor;
    attribs.flags = 0;  /* ST_CONTEXT_FLAG_x */
-   attribs.options.force_glsl_extensions_warn = FALSE;
-   attribs.options.disable_blend_func_extended = FALSE;
-   attribs.options.disable_glsl_line_continuations = FALSE;
+   attribs.options.force_glsl_extensions_warn = false;
+   attribs.options.disable_blend_func_extended = false;
+   attribs.options.disable_glsl_line_continuations = false;
    attribs.options.force_glsl_version = 0;
 
    osmesa_init_st_visual(&attribs.visual,
@@ -808,12 +808,12 @@ OSMesaMakeCurrent(OSMesaContext osmesa, void *buffer, GLenum type,
 
    if (!osmesa->ever_used) {
       /* one-time init, just postprocessing for now */
-      boolean any_pp_enabled = FALSE;
+      bool any_pp_enabled = false;
       unsigned i;
 
       for (i = 0; i < ARRAY_SIZE(osmesa->pp_enabled); i++) {
          if (osmesa->pp_enabled[i]) {
-            any_pp_enabled = TRUE;
+            any_pp_enabled = true;
             break;
          }
       }
@@ -828,7 +828,7 @@ OSMesaMakeCurrent(OSMesaContext osmesa, void *buffer, GLenum type,
          pp_init_fbos(osmesa->pp, width, height);
       }
 
-      osmesa->ever_used = TRUE;
+      osmesa->ever_used = true;
    }
 
    return GL_TRUE;
