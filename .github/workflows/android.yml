@@ -1,0 +1,105 @@
+name: AstraGL · Build Android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      buildtype:
+        description: 'Meson buildtype'
+        required: false
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - debugoptimized
+          - debug
+
+permissions:
+  contents: read
+
+# Новые запуски для той же ветки отменяют предыдущие
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm32
+            target: armv7a-linux-androideabi
+          - arch: aarch64
+            target: aarch64-linux-android
+          - arch: x86_64
+            target: x86_64-linux-android
+
+    name: "Build for ${{matrix.arch}}"
+
+    runs-on: ubuntu-22.04
+
+    env:
+      ANDROID_TARGET: ${{ matrix.target }}
+      BUILDTYPE: ${{ github.event.inputs.buildtype || 'release' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          ln -s vulkan_android.pc vulkan.pc
+          sudo apt update
+          sudo apt install -y meson libxrandr-dev libxxf86vm-dev libxcb-*-dev libx11-xcb-dev libxfixes-dev libdrm-dev libx11-dev
+          cp -R /usr/include/X11 include/
+          cp -R /usr/include/xcb include/
+          cp -R /usr/include/GL/* include/GL/
+          python3 -m pip install mako
+          bash android-cross-file-gen.sh
+          echo "Buildtype: $BUILDTYPE"
+          meson "build-android-${{matrix.arch}}" \
+            --prefix=/tmp/mesa \
+            --cross-file "/tmp/generated-cross-file" \
+            --buildtype "$BUILDTYPE" \
+            -Dplatforms=android \
+            -Dplatform-sdk-version=26 \
+            -Dandroid-stub=true \
+            -Dllvm=disabled \
+            -Dxlib-lease=disabled \
+            -Degl=disabled \
+            -Dgbm=disabled \
+            -Dglx=disabled \
+            -Dglx-direct=true \
+            -Dopengl=true \
+            -Dosmesa=true \
+            -Dvulkan-drivers= \
+            -Dgallium-drivers=zink \
+            -Dbuild-tests=false \
+            -Dshared-glapi=false
+          ninja -C "build-android-${{matrix.arch}}" install
+          rm /tmp/mesa/lib/libOSMesa.so /tmp/mesa/lib/libOSMesa.so.8
+          mv /tmp/mesa/lib/libOSMesa.so.8.0.0 /tmp/mesa/lib/libOSMesa_unstripped.so.8
+
+      - name: Strip
+        run: |
+          NDK="$ANDROID_NDK_ROOT"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then NDK="$ANDROID_NDK_LATEST_HOME"; fi
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then NDK="$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -1)"; fi
+          echo "NDK: $NDK"
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          if [ -x "$STRIP" ]; then
+            cp /tmp/mesa/lib/libOSMesa_unstripped.so.8 /tmp/mesa/lib/libOSMesa.so.8
+            "$STRIP" --strip-unneeded /tmp/mesa/lib/libOSMesa.so.8
+          else
+            echo "llvm-strip не найден по пути $STRIP — остаётся только unstripped-версия"
+          fi
+          ls -la /tmp/mesa/lib/
+
+      - name: Upload libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: AstraGL_${{ matrix.arch }}
+          path: /tmp/mesa
+          retention-days: 30
+          if-no-files-found: error
