@@ -8,12 +8,12 @@ on:
       buildtype:
         description: 'Meson buildtype'
         required: false
-        default: 'debug'
+        default: 'release'
         type: choice
         options:
-          - debug
-          - debugoptimized
           - release
+          - debugoptimized
+          - debug
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
 
     env:
       ANDROID_TARGET: ${{ matrix.target }}
-      BUILDTYPE: ${{ github.event.inputs.buildtype || 'debug' }}
+      BUILDTYPE: ${{ github.event.inputs.buildtype || 'release' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +75,7 @@ jobs:
             -Dosmesa=true \
             -Dvulkan-drivers= \
             -Dgallium-drivers=zink \
+            -Dbuild-tests=false \
             -Dshared-glapi=false
           ninja -C "build-android-${{matrix.arch}}" install
           rm /tmp/mesa/lib/libOSMesa.so /tmp/mesa/lib/libOSMesa.so.8
@@ -82,12 +83,16 @@ jobs:
 
       - name: Strip
         run: |
-          STRIP="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/${ANDROID_TARGET}26-strip"
+          NDK="$ANDROID_NDK_ROOT"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then NDK="$ANDROID_NDK_LATEST_HOME"; fi
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then NDK="$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -1)"; fi
+          echo "NDK: $NDK"
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
           if [ -x "$STRIP" ]; then
             cp /tmp/mesa/lib/libOSMesa_unstripped.so.8 /tmp/mesa/lib/libOSMesa.so.8
-            "$STRIP" --strip-debug /tmp/mesa/lib/libOSMesa.so.8
+            "$STRIP" --strip-unneeded /tmp/mesa/lib/libOSMesa.so.8
           else
-            echo "strip не найден: $STRIP — остаётся только unstripped-версия"
+            echo "llvm-strip не найден по пути $STRIP — остаётся только unstripped-версия"
           fi
           ls -la /tmp/mesa/lib/
 

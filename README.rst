@@ -36,10 +36,10 @@ Workflow **«AstraGL · Build Android»** (``.github/workflows/android.yml``)
 
 В артефакте ``AstraGL_<arch>`` лежит ``lib/`` с двумя файлами:
 
-* ``libOSMesa_unstripped.so.8`` — с отладочной информацией (как в оригинале);
-* ``libOSMesa.so.8`` — та же библиотека после ``strip --strip-debug``.
+* ``libOSMesa_unstripped.so.8`` — с символами (для отладки);
+* ``libOSMesa.so.8`` — та же библиотека после ``llvm-strip --strip-unneeded``.
 
-При ручном запуске можно выбрать ``buildtype``: ``debug`` (по умолчанию,
+При ручном запуске можно выбрать ``buildtype``: ``release`` (по умолчанию,
 как в оригинальном форке), ``debugoptimized`` или ``release``.
 Кросс-файл (``android-cross-file.tmp``) везде добавляет ``-O3``, поэтому
 разница между вариантами — в основном в asserts (``b_ndebug``) и ``-g``.
