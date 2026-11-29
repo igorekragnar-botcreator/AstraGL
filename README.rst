@@ -40,7 +40,7 @@ Workflow **«AstraGL · Build Android»** (``.github/workflows/android.yml``)
 * ``libOSMesa.so.8`` — та же библиотека после ``llvm-strip --strip-unneeded``.
 
 При ручном запуске можно выбрать ``buildtype``: ``release`` (по умолчанию,
-как в оригинальном форке), ``debugoptimized`` или ``release``.
+без assert'ов и без `-g` — быстрее и легче всего), `debugoptimized` или `debug`.
 Кросс-файл (``android-cross-file.tmp``) везде добавляет ``-O3``, поэтому
 разница между вариантами — в основном в asserts (``b_ndebug``) и ``-g``.
 Как и в оригинале, ``cpu_family`` в кросс-файле жёстко задан как ``arm`` для всех
