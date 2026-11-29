@@ -24,7 +24,7 @@ jobs:
           git clone --depth 1 https://github.com/KhronosGroup/MoltenVK
           ln -s vulkan_ios.pc vulkan.pc
           brew install meson pkg-config
-          python3 -m pip install mako
+          python3 -m pip install --break-system-packages mako
           meson build-ios-aarch64 \
             --prefix="/tmp/zink" \
             --cross-file ios-aarch64 \
