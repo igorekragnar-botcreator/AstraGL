@@ -1,23 +1,51 @@
-
-name: Build Android
+name: AstraGL · Build Android
 
 on:
-  [push, pull_request]
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      buildtype:
+        description: 'Meson buildtype'
+        required: false
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - debugoptimized
+          - release
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+permissions:
+  contents: read
+
+# Новые запуски для той же ветки отменяют предыдущие
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
-      matrix:
-        arch: [ "arm32", "aarch64", "x86_64" ]
       fail-fast: false
+      matrix:
+        include:
+          - arch: arm32
+            target: armv7a-linux-androideabi
+          - arch: aarch64
+            target: aarch64-linux-android
+          - arch: x86_64
+            target: x86_64-linux-android
 
     name: "Build for ${{matrix.arch}}"
 
     runs-on: ubuntu-22.04
 
+    env:
+      ANDROID_TARGET: ${{ matrix.target }}
+      BUILDTYPE: ${{ github.event.inputs.buildtype || 'debug' }}
+
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Build
         run: |
@@ -27,21 +55,13 @@ jobs:
           cp -R /usr/include/X11 include/
           cp -R /usr/include/xcb include/
           cp -R /usr/include/GL/* include/GL/
-          pip3 install mako
-          #
-          if [ "${{matrix.arch}}" == "arm32" ]; then
-            export ANDROID_TARGET=armv7a-linux-androideabi
-          elif [ "${{matrix.arch}}" == "aarch64" ]; then
-            export ANDROID_TARGET=aarch64-linux-android
-          elif [ "${{matrix.arch}}" == "x86_64" ]; then
-            export ANDROID_TARGET=x86_64-linux-android
-          fi
+          python3 -m pip install mako
           bash android-cross-file-gen.sh
-          # -Dglx=gallium-xlib \
+          echo "Buildtype: $BUILDTYPE"
           meson "build-android-${{matrix.arch}}" \
             --prefix=/tmp/mesa \
             --cross-file "/tmp/generated-cross-file" \
-            --buildtype debug \
+            --buildtype "$BUILDTYPE" \
             -Dplatforms=android \
             -Dplatform-sdk-version=26 \
             -Dandroid-stub=true \
@@ -57,14 +77,24 @@ jobs:
             -Dgallium-drivers=zink \
             -Dshared-glapi=false
           ninja -C "build-android-${{matrix.arch}}" install
-          # cp "build-android-${{matrix.arch}}/src/gallium/drivers/mesa/libzinkk.a" /tmp/mesa/lib/
           rm /tmp/mesa/lib/libOSMesa.so /tmp/mesa/lib/libOSMesa.so.8
-          mv /tmp/mesa/lib/libOSMesa.so.8.0.0 /tmp/mesa/lib/libOSMesa.so.8
-          mv /tmp/mesa/lib/libOSMesa.so.8 /tmp/mesa/lib/libOSMesa_unstripped.so.8
-          # $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/${ANDROID_TARGET}-strip /tmp/mesa/lib/libOSMesa.so.8
-          # mv /tmp/mesa/lib/libOSMesa.so.8 /tmp/mesa/lib/libOSMesa_8.so
+          mv /tmp/mesa/lib/libOSMesa.so.8.0.0 /tmp/mesa/lib/libOSMesa_unstripped.so.8
+
+      - name: Strip
+        run: |
+          STRIP="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/${ANDROID_TARGET}26-strip"
+          if [ -x "$STRIP" ]; then
+            cp /tmp/mesa/lib/libOSMesa_unstripped.so.8 /tmp/mesa/lib/libOSMesa.so.8
+            "$STRIP" --strip-debug /tmp/mesa/lib/libOSMesa.so.8
+          else
+            echo "strip не найден: $STRIP — остаётся только unstripped-версия"
+          fi
+          ls -la /tmp/mesa/lib/
+
       - name: Upload libraries
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
-          name: libmesa_${{matrix.arch}}
+          name: AstraGL_${{ matrix.arch }}
           path: /tmp/mesa
+          retention-days: 30
+          if-no-files-found: error
