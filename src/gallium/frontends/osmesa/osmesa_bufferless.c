@@ -100,6 +100,13 @@ struct osmesa_buffer
 
    void *map;
 
+   /** Re-entry guard for osmesa_st_framebuffer_flush_front(). The flush path
+    * calls st_context_flush(ST_FLUSH_FRONT), which calls back into
+    * st_manager_flush_frontbuffer() -> this function again. Without the guard
+    * that loop recurses until the native stack overflows (SIGSEGV, then
+    * SIGABRT in the JVM). Same approach as the DRI/kopper frontend. */
+   bool flushing;
+
    struct osmesa_buffer *next;  /**< next in linked list */
 };
 
@@ -326,6 +333,12 @@ osmesa_st_framebuffer_flush_front(struct st_context *st,
    if (statt != ST_ATTACHMENT_BACK_LEFT)
       return false;
 
+   /* Prevent recursion: st_context_flush(ST_FLUSH_FRONT) below ends up calling
+    * st_manager_flush_frontbuffer() again, which calls us back. */
+   if (osbuffer->flushing)
+      return true;
+   osbuffer->flushing = true;
+
    if (osmesa->pp) {
       struct pipe_resource *zsbuf = NULL;
       unsigned i;
@@ -368,6 +381,8 @@ osmesa_st_framebuffer_flush_front(struct st_context *st,
    ((struct zink_screen *)screen)->base.flush_frontbuffer(screen, st->pipe, res, 0, 0, NULL /* drawable */, NULL /* sub_box */);
    osbuffer->textures[ST_ATTACHMENT_BACK_LEFT] = osbuffer->textures[ST_ATTACHMENT_FRONT_LEFT];
    osbuffer->textures[ST_ATTACHMENT_FRONT_LEFT] = res;
+
+   osbuffer->flushing = false;
 
    return true;
 }
