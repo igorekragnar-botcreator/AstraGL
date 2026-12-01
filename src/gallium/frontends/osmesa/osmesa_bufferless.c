@@ -339,6 +339,25 @@ osmesa_st_framebuffer_flush_front(struct st_context *st,
       return true;
    osbuffer->flushing = true;
 
+   /* The drawable may not have a back buffer yet: the very first glFinish /
+    * swap after make-current can arrive before anything has been drawn (and
+    * therefore before validate() created the attachment).  After a swap the
+    * back attachment is aliased to the front one, which is NULL until the
+    * next validate.  flush_resource()/flush_frontbuffer() both dereference
+    * the resource unconditionally, so presenting nothing here is the only
+    * safe option. */
+   if (res == NULL) {
+      static bool warned = false;
+      if (!warned) {
+         warned = true;
+         fprintf(stderr, "osmesa: flush_front without a back buffer "
+                 "(statt=%d front=%p), skipping\n",
+                 (int)statt, (void*)osbuffer->textures[ST_ATTACHMENT_FRONT_LEFT]);
+      }
+      osbuffer->flushing = false;
+      return false;
+   }
+
    if (osmesa->pp) {
       struct pipe_resource *zsbuf = NULL;
       unsigned i;
@@ -476,8 +495,6 @@ osmesa_st_framebuffer_validate(struct st_context *st,
       templat.bind = bind;
       pipe_resource_reference(&out[i], NULL);
 #ifdef GALLIUM_ZINK
-printf("create resource: statts[%d] = %d, screen->resource_create_drawable = %p, bind & PIPE_BIND_DISPLAY_TARGET = %d\n",
-i, statts[i], screen->resource_create_drawable, bind & PIPE_BIND_DISPLAY_TARGET);
       if (statts[i] < ST_ATTACHMENT_DEPTH_STENCIL && screen->resource_create_drawable && osbuffer->map /* && is_window */) {
          struct kopper_loader_info loader_info;
          void *data;
